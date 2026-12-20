@@ -1,4 +1,4 @@
-# PIdP (People's Identity Provider)
+# PIdP (People's Identity Platform)
 
 The deployed OrgPortal identity entry point is `https://orgportal.cc/pidp`.
 Tenant browser sessions use their same-origin `/pidp` proxy. The planned
@@ -7,7 +7,7 @@ session namespaces remain in use. The agreed [migration plan](docs/shared-orgpor
 identity settings and OAuth under `orgportal.cc`, consolidates portal accounts,
 and retires alternate identity hosts after acceptance. Cutover remains pending.
 
-PIdP is a token-based identity provider (IdP) built with FastAPI. It supports local credentials with hashed passwords, optional OAuth2 social sign-in (enabled via environment variables), and stores identity data in a parallel Postgres database.
+PIdP is a token-based Identity Platform (IdP) built with FastAPI. It supports local credentials with hashed passwords, optional OAuth2 social sign-in (enabled via environment variables), and stores identity data in a parallel Postgres database.
 
 It now also supports self-service website onboarding:
 
