@@ -1,0 +1,55 @@
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.13.0'
+    }
+}
+apply plugin: 'com.android.application'
+
+android {
+    namespace 'org.lifetech.pidp'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'org.lifetech.pidp.capture'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '0.1'
+    }
+
+    sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/livenessAssets'))
+}
+
+def model = file('../.local/liveness-lab/face_landmarker.task')
+def vision = file('../serverless/node_modules/@mediapipe/tasks-vision')
+tasks.register('bundleLivenessAssets', Sync) {
+    inputs.file(model)
+    inputs.file(new File(vision, 'vision_bundle.mjs'))
+    doFirst {
+        def hash = java.security.MessageDigest.getInstance('SHA-256').digest(model.bytes).encodeHex().toString()
+        if (hash != '64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff') {
+            throw new GradleException('Face Landmarker model fingerprint mismatch.')
+        }
+    }
+    from(model)
+    from('../serverless/identity-lab/liveness') {
+        include 'index.html', 'capture.mjs', 'detector.mjs', 'challenge.mjs'
+    }
+    from(vision) {
+        include 'vision_bundle.mjs'
+        rename 'vision_bundle.mjs', 'vision.mjs'
+    }
+    from(new File(vision, 'wasm')) {
+        include 'vision_wasm_internal.*', 'vision_wasm_module_internal.*'
+        into 'wasm'
+    }
+    into(layout.buildDirectory.dir('generated/livenessAssets'))
+}
+
+tasks.named('preBuild') {
+    dependsOn('bundleLivenessAssets')
+}

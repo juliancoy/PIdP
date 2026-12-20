@@ -393,3 +393,122 @@ Do not include this transient table in application-data exports.
 Python local deployments with `AUTO_CREATE_TABLES` create this new table at startup.
 Worker releases require migration `0015_portal_desktop_auth.sql` first. Do not
 advertise this capability as deployed until the owning PIdP release is verified.
+
+## Local camera challenge evaluation
+
+The PIdP identity lab includes a loopback-only, in-house guided camera exercise.
+It uses a pinned MediaPipe Face Landmarker to observe a mouth opening and a
+randomly directed head turn in a random order. It processes frames in the browser, starts only after explicit camera
+permission, and stops capture on cancellation, timeout, completion, or leaving
+the page. The lab has no upload endpoint, account integration, or approval key.
+
+```sh
+cd serverless
+npm ci
+mkdir -p ../.local/liveness-lab
+curl --fail --location https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task \
+  --output ../.local/liveness-lab/face_landmarker.task
+node identity-lab/liveness/server.mjs
+```
+
+Open `http://127.0.0.1:8892/`. The server checks the model fingerprint at
+startup. The lab requires a local browser with camera access and WebAssembly.
+Use synthetic inputs or consenting participants. The lab records no video,
+landmarks, biometric templates, or account results.
+
+### Android on-device capture
+
+The Android capture app packages the same challenge, model, and measurement UI.
+Its WebView serves only bundled assets, grants camera access only to that local
+origin after Android permission approval, and stops capture when the app leaves
+the foreground. The app has no internet or microphone permission.
+
+After the model and serverless dependencies are in place, use JDK 21, Gradle
+8.14.3, Android SDK Platform 36, and Build Tools 35.0.0 to build and install a
+debug APK on a connected device:
+
+```sh
+gradle -p android assembleDebug
+adb install -r "android/build/outputs/apk/debug/PIdP Capture-debug.apk"
+```
+
+Open **PIdP Capture**. The MediaPipe jaw score and inner-lip gap divided by
+mouth width update in the camera view. The head-turn readout uses the face-pose
+transform to show estimated yaw in degrees. The exercise requires one face in
+frame with sufficient landmark coverage and a usable pose, then a turn of at
+least 22° and a return within 10° of center. These are prototype thresholds. A completed check shows a confirmation
+and saves the next due date on the device, one calendar month after completion.
+The local schedule is for the research exercise.
+Production Play Integrity and the authenticated review flow are pending.
+Routine frames and measurements should stay on-device. Reserve server-side
+media processing for explicit review of initial enrollment, recovery, or
+inconclusive higher-risk cases. A retry after a poor capture can stay local.
+The server remains responsible for session integrity and account decisions.
+
+### Production acceptance
+
+A completed movement challenge is a research observation. An independently
+evaluated presentation attack detector, an independently evaluated identity
+matching system where applicable, and separate sensor and media integrity
+controls are required before this can be used for remote proofing. The browser
+lab does not produce any production evidence.
+
+Use [NIST SP 800-63A-4](https://pages.nist.gov/800-63-4/sp800-63a/ial-general/)
+to set the production acceptance criteria for the selected assurance level.
+For remote biometric collection and comparison, independently test
+presentation attack detection under ISO/IEC 30107-3:2023 and demonstrate an
+impostor attack presentation accept rate below 0.07. Test genuine and manipulated
+media separately, document false positive and false negative rates, and assess
+operational performance across the expected users and devices. Publish the
+required performance summaries.
+
+Bind any production capture to a short-lived, single-use, authenticated session
+on a protected channel. Require documented sensor integrity and media analysis
+controls before accepting results. For identity proofing, validate the relevant
+identity evidence separately. Provide a trained, accessible alternative for
+people who cannot complete the capture. Obtain explicit consent and publish
+retention, deletion, and redress procedures before collecting biometric data.
+Keep approval and account claims disabled until those controls and the
+appropriate evaluation evidence are available.
+
+### Reproduce the public-data baseline
+
+Use the five `Screen` clips from [Axon Labs’ CC BY 4.0 display-replay sample](https://huggingface.co/datasets/AxonData/Display_replay_attacks/tree/f5560f659e185ded62c2f09ff502426b0588406e)
+and `eyeblink8.zip` from [Fogelton and Benešová’s GPLv3 Eyeblink8 dataset](https://www.blinkingmatters.com/research).
+Put the downloads in `PIdP/.local/liveness-lab/evaluation/input/` with their
+original filenames. Eyeblink8 archive SHA-256 is
+`856cb82f3437f3c0d94633027cb74cf74186920ca5926aeebb630d715eba9295`.
+
+From `serverless/`, with the lab server running on port 8892, run:
+
+```sh
+evaluation=../.local/liveness-lab/evaluation
+python3 identity-lab/liveness/prepare-evaluation.py "$evaluation"
+LIVENESS_LAB_URL=http://127.0.0.1:8892/ node identity-lab/liveness/evaluate.mjs "$evaluation/replay-inputs.json" "$evaluation/replay-results.json"
+LIVENESS_LAB_URL=http://127.0.0.1:8892/ node identity-lab/liveness/evaluate.mjs "$evaluation/blink-inputs.json" "$evaluation/blink-results.json"
+```
+
+The preparation script requires FFmpeg and FFprobe. The evaluator uses Chromium
+and the same pinned model and gesture state machine as the browser
+lab. It samples the first 20 seconds of each clip at 80 ms intervals and runs
+both prompt orders over the same frames. For Eyeblink8, it aligns sampled
+frames to the original tag file, counts a positive when both eyes are tagged
+closed, and uses frames outside a tagged blink as the reference negative.
+Ambiguous frames within a blink are excluded from the eye metric. Dataset
+media and aggregate results stay in the ignored local directory.
+
+Interpret the replay sample as a narrow regression check. Its clips show
+screens displaying still selfies, so completion counts do not establish
+resistance to replayed prompted motions, injected video, or generated media.
+Eyeblink8 records natural blinks without prompts. Its frame-level signal
+measurement does not estimate how often a user can complete the full exercise.
+Use a separate consented, prompted dataset for that measurement, and keep any
+threshold calibration set separate from held-out evaluation data.
+
+The December 19 baseline found a single face in 1,929 of 2,000 Eyeblink8
+frames. At the lab's unchanged 0.65 cutoff, 5 of 50 sampled, fully closed-eye
+frames reached the cutoff and 0 of 1,771 reference negatives did. No full
+challenge completed in the unprompted videos. On the display-replay sample,
+0 of 5 clips completed either prompt order, despite a single face being found
+in 950 of 954 sampled frames. Neither dataset supports a full prompted
+completion or NIST presentation-attack acceptance estimate.

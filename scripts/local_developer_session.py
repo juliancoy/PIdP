@@ -18,6 +18,7 @@ from models import User, Website, WebsiteUser
 from security import create_access_token
 from sqlalchemy import select
 from local_admin import provision_local_admin
+from browser_sessions import browser_session
 
 
 async def main():
@@ -32,8 +33,9 @@ async def main():
                 email = owner.email
                 settings.access_token_expire_minutes = min(settings.access_token_expire_minutes, 480)
                 token = create_access_token(str(owner.id), owner.email, {'is_sysadmin': True})
+                token, max_age = await browser_session(session, token, maximum_age_seconds=8 * 3600)
                 print(json.dumps({'token': token, 'member_id': str(owner.id), 'email': email,
-                                  'admin': True, 'max_age': settings.access_token_expire_minutes * 60}))
+                                  'admin': True, 'max_age': max_age}))
                 return
             website = (await session.execute(select(Website).where(
                 Website.slug == settings.portal_sso_app_slug))).scalar_one_or_none()
@@ -59,9 +61,10 @@ async def main():
             settings.access_token_expire_minutes = min(settings.access_token_expire_minutes, 480)
             token = create_access_token(str(member.id), member.email, {
                 'actor_type': 'website_user', 'website_id': str(website.id)})
+            token, max_age = await browser_session(session, token, maximum_age_seconds=8 * 3600)
             # Captured by the host helper. Never print this subprocess output to a terminal.
             print(json.dumps({'token': token, 'member_id': str(member.id), 'email': email,
-                              'max_age': settings.access_token_expire_minutes * 60}))
+                              'max_age': max_age}))
     finally:
         await engine.dispose()
 

@@ -24,13 +24,13 @@ async def validate_browser_session(session, claims):
         raise HTTPException(401, 'Session expired or revoked')
     return claims
 
-async def browser_session(session, access_token, previous=None):
+async def browser_session(session, access_token, previous=None, *, maximum_age_seconds=ABSOLUTE_SECONDS):
     claims = await validate_browser_session(session, safe_decode_token(access_token))
     if not claims:
         raise HTTPException(401, 'Invalid session')
     now = int(time.time())
     auth_time = claims.get('auth_time',now)
-    sid, absolute = secrets.token_urlsafe(32), auth_time + ABSOLUTE_SECONDS
+    sid, absolute = secrets.token_urlsafe(32), auth_time + min(maximum_age_seconds, ABSOLUTE_SECONDS)
     if not previous and claims.get('sid'):
         previous = access_token
     if previous:
