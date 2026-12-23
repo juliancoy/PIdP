@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, Index, text
+from sqlalchemy import BigInteger, CheckConstraint, Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, Index, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, validates
 
@@ -174,3 +174,16 @@ class BrowserSession(Base):
     created_at: Mapped[int] = mapped_column(Integer)
     expires_at: Mapped[int] = mapped_column(Integer, index=True)
     absolute_expires_at: Mapped[int] = mapped_column(Integer)
+
+
+class DenaFaceVerification(Base):
+    __tablename__ = "dena_face_verifications"
+
+    subject: Mapped[str] = mapped_column(Text, primary_key=True)
+    canonical_user_id: Mapped[str] = mapped_column(Text, index=True)
+    review_code_hash: Mapped[str | None] = mapped_column(Text, unique=True)
+    review_expires_at: Mapped[int | None] = mapped_column(BigInteger)
+    verified_at: Mapped[int | None] = mapped_column(BigInteger)
+    reviewer_id: Mapped[str | None] = mapped_column(Text)
+    revoked_at: Mapped[int | None] = mapped_column(BigInteger)
+    revoked_by: Mapped[str | None] = mapped_column(Text)

@@ -1,3 +1,4 @@
+import { denaVerificationRoutes } from './denaVerification';
 import { portalDirectoryAliases, portalDirectoryPeople } from './directoryIdentity';
 import { authenticatedIdentityData, emailVerified, requireVerifiedEmail, sendVerification, consumeVerification } from './emailVerification';
 import { oauthStatisticsStage,recordOauthStatistics,oauthStatistics } from './oauthStatistics';
@@ -1161,6 +1162,16 @@ app.get("/service/token-info", async (c) => {
   const user = await currentOwner(c.env, token);
   return c.json({ token_kind: "jwt", actor_type: "owner", scope: "session", scope_grants: ["session:*"], owner: userPublic(c.env, user) });
 });
+
+app.route('/auth/dena-verification', denaVerificationRoutes(async (env, token) => {
+  const owner = await currentOwner(env, token);
+  if (!isSysadmin(env, owner)) fail(403, 'PIdP reviewer required.');
+  return owner.id;
+}, async (env, token) => {
+  const owner = await requireServicePat(env, token);
+  const site = await websiteBySlug(env.DB, env.PORTAL_SSO_APP_SLUG || 'orgportal');
+  if (!owner.is_active || site?.owner_id !== owner.id) fail(403, 'Portal service owner required.');
+}));
 
 app.post('/service/directory-identities', async c => {
  const owner=await requireServicePat(c.env,bearerToken(c));

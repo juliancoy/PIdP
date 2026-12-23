@@ -1,4 +1,6 @@
 from __future__ import annotations
+
+from dena_verification import dena_verification_router
 from directory_identity import portal_directory_aliases, portal_directory_people, link_verified_portal_provider
 from browser_sessions import browser_session, validate_browser_session, revoke_browser_session
 from html import escape
@@ -2772,6 +2774,28 @@ async def service_token_info(
         scope_grants=["session:*"],
         owner=_to_user_public(owner),
     )
+
+
+async def _dena_reviewer(token: str, session: AsyncSession):
+    owner = await _get_current_owner(token, session)
+    if not _is_pidp_sysadmin(owner):
+        raise HTTPException(403, 'PIdP reviewer required.')
+    return owner.id
+
+
+async def _dena_portal_service(token: str, session: AsyncSession):
+    if not token.startswith('pidp_pat_'):
+        raise HTTPException(403, 'Service token required.')
+    owner, api_token = await _get_api_token_owner_and_record(token, session)
+    if not owner.is_active or api_token.scope != 'service':
+        raise HTTPException(403, 'Portal service owner required.')
+    try:
+        await portal_directory_aliases(session, owner.id, settings.portal_sso_app_slug)
+    except PermissionError:
+        raise HTTPException(403, 'Portal service owner required.')
+
+
+app.include_router(dena_verification_router(get_session, _extract_bearer_token, _dena_reviewer, _dena_portal_service))
 
 
 @app.post('/service/directory-identities')
